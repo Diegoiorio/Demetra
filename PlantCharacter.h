@@ -78,27 +78,35 @@ inline void crown(Screen& d,int x,int vigor,int spread,int sway) {
       }
       d.fillCircle(cx,y-1,2,1);
       break;
-    case 4: // fiore
+    case 4: { // margherita
+      int center=6+dropBy/2;
       for(int s : {-1,1}){
-        d.fillCircle(cx+s*4,y+1,3,1);
-        d.fillTriangle(x,15,x+s*11,10+dropBy,x+s*8,15,1);
+        d.fillCircle(cx+s*7,center,2,1);
+        d.fillCircle(cx,center+s*5,1,1);
+        for(int t : {-1,1}) d.fillCircle(cx+s*5,center+t*4,2,1);
       }
-      d.fillCircle(cx,y-1,3,1); d.fillCircle(cx,y+4,3,1);
-      d.fillCircle(cx,y+1,2,0);
+      d.fillCircle(cx,center,5,1);
+      d.fillCircle(cx,center,3,0);
+      d.fillCircle(cx,center,1,1);
       break;
+    }
     case 5: // orto
       for(int s : {-1,1}){
         d.drawLine(cx,3,cx+s*9,y,1);
         d.fillCircle(cx+s*9,y+3,4,1);
-        d.drawPixel(cx+s*9-1,y+2,0);
+        d.drawFastHLine(cx+s*9-2,y+1,5,0);
+        d.drawPixel(cx+s*9,y+2,0);
+        d.drawPixel(cx+s*9-2,y+3,0);
       }
       d.fillTriangle(cx,6,cx-6,0,cx+6,0,1);
       break;
     case 6: // frutto
-      d.fillCircle(cx,y+2,5,1);
-      d.drawFastVLine(cx-3,y+1,3,0);
-      d.fillTriangle(cx,y,cx+7,0,cx+13,1,1);
-      d.fillTriangle(cx,y,cx-8,0,cx-13,2,1);
+      d.fillCircle(cx-3,9,5,1);
+      d.fillCircle(cx+3,9,5,1);
+      d.drawLine(cx,5,cx-2,0,1);
+      d.fillTriangle(cx+1,3,cx+6,0,cx+12,1,1);
+      d.drawFastVLine(cx-5,7,3,0);
+      d.drawPixel(cx-4,6,0);
       break;
     case 7: // palma
       for(int s : {-1,1}){
@@ -112,15 +120,129 @@ inline void crown(Screen& d,int x,int vigor,int spread,int sway) {
   }
 }
 
+// Fila inferiore. Ogni colonna resta fra la giunzione del pannello
+// e il bordo del vaso, anche durante il saltello e la germinazione.
+inline void lowerLeaves(Screen& d,int x,int rim,int vigor,int growth,
+                        int sway,bool watering) {
+  int group=ACTIVE_PROFILE.category;
+  for(int s : {-1,1}) {
+    int reach=(watering && s>0 ? 10 : 16)*growth/100;
+    if(reach<3) continue;
+    int base=rim-4;
+    int tilt=s*sway;
+    int lift=(vigor*9/100-1+tilt)*growth/100;
+    if(group==1) {
+      // Palchi laterali sfalsati del bonsai.
+      int a=x+s*reach*2/3;
+      int b=constrain(base-1-vigor/22+s*2+tilt,19,rim-4);
+      d.drawLine(x,base,a,b,1);
+      d.drawLine(x,base+1,a,b+1,1);
+      int r=reach/3;
+      d.fillRoundRect(a-r,b-1,2*r+1,4,2,1);
+      d.fillCircle(a,b-1,2,1);
+      if(r>=4) d.drawFastHLine(a-3,b,3,0);
+      continue;
+    }
+    if(group==2) {
+      // Rosetta di lame carnose.
+      int tip=constrain(base-lift,17,rim-3);
+      d.fillTriangle(x+s,base+2,x+s*5,base+2,x+s*reach,tip,1);
+      d.fillTriangle(x+s,base,x+s*4,base-2,x+s*reach/2,17,1);
+      d.fillTriangle(x+s*7,base+2,x+s*reach,base-1,x+s*11*growth/100,base+2,1);
+      continue;
+    }
+    int width=group==7?5:group==3?2:group==4?3:4;
+    if(group==3 || group==5) {
+      // Foglioline laterali lungo il rametto.
+      int b=constrain(base-4-lift/2,17,base);
+      d.drawLine(x,base,x+s*reach,b,1);
+      for(int i=1;i<=3;i++){
+        int a=x+s*reach*i/4, h=base+(b-base)*i/4;
+        d.fillTriangle(a,h,a+s*3,h-1,a+s,constrain(h-4,16,base),1);
+        d.fillTriangle(a,h,a+s*4,h+1,a+s*3,h+2,1);
+      }
+      if(group==5 && growth>75){
+        d.fillCircle(x+s*(reach-2),rim-5,3,1);
+        d.drawPixel(x+s*(reach-2)-1,rim-6,0);
+      }
+      continue;
+    }
+    for(int i=1;i<=reach;i++){
+      int t=i*100/reach;
+      int arch=4*t*(100-t)/100;
+      int mid=base-(lift*t+arch*(group==7?4:2))/100;
+      int r=(width*arch*growth+5000)/10000;
+      if(group==7 && (i==6 || i==10 || i==13)) r=1;
+      if(i<reach && r==0) r=1;
+      int top=constrain(mid-r,16,rim-2);
+      int bottom=constrain(mid+r,16,rim-2);
+      d.drawFastVLine(x+s*i,top,bottom-top+1,1);
+      if(bottom-top>=4 && t<78) d.drawPixel(x+s*i,(top+bottom)/2,0);
+    }
+    if(group==6 && growth>80){
+      d.drawLine(x+s*6,base-3,x+s*10,base,1);
+      d.fillCircle(x+s*10,base,2,1);
+      d.drawPixel(x+s*10-1,base,0);
+    }
+  }
+}
+
+// Cactus colonnare: due bracci a gomito, costolature e fiore sul più alto.
+inline void cactus(Screen& d,int x,int rim,int vigor,int growth,int wave,bool watering) {
+  int height=(rim-2-(100-vigor)/28)*growth/100;
+  if(height<5) {
+    d.fillCircle(x,rim-height/2,2,1);
+    return;
+  }
+  int top=rim-height;
+  int radius=constrain(height/3,2,4)+vigor/75;
+  d.fillRoundRect(x-radius,top,2*radius+1,height+radius,radius,1);
+  for(int s : {-1,1}) {
+    int rib=x+s*(radius-2);
+    for(int i=top+4;i<rim;i++){
+      if((i-top+s+2)%6<4)d.drawPixel(rib,i,0);
+      if((i-top+s+2)%7==0)d.drawPixel(x+s*(radius+1),i,1);
+    }
+    if(height<12)continue;
+    int arm=x+s*(watering && s>0?10:14);
+    int elbow=rim-(s<0?8:12)*growth/100;
+    int length=constrain((6+vigor/16+s*(wave-1))*growth/100,1,elbow-6);
+    int end=elbow-length;
+    d.fillRoundRect(arm-3,end,7,length+4,3,1);
+    d.fillRect(s<0?arm:x,elbow-3,abs(arm-x)+1,7,1);
+    d.drawFastVLine(arm+s,end+2,constrain(length-2,1,6),0);
+    d.drawPixel(arm-s,elbow,0);
+    d.drawPixel(arm+4*s,end+3,1);
+    if(s>0 && vigor>=75 && growth==100){
+      int bud=end-3;
+      d.drawFastVLine(arm,bud+1,2,1);
+      d.fillCircle(arm,bud,1,1);
+      if(wave>0){
+        d.drawFastHLine(arm-2,bud,5,1);
+        d.drawFastVLine(arm,bud-2,5,1);
+        d.drawPixel(arm,bud,0);
+      }
+    }
+  }
+  for(int i=top+5;i<rim;i+=5)d.drawPixel(x,i,0);
+}
+
 inline void plant(Screen& d,int x,int y,int vigor,Mood mood,
                   unsigned long f,int growth=100,bool look=false) {
   int wave=(f%32<16 ? int(f%16) : 15-int(f%16))/6;
-  if(growth>0) {
+  if(growth>0 && ACTIVE_PROFILE.category==2 && !strcmp(ACTIVE_PROFILE.name,"CACTUS")){
+    cactus(d,x,y,vigor,growth,wave,mood==DRINK);
+  } else if(growth>0) {
     int stem=(y-16)*constrain(growth,0,30)/30;
     if(stem) d.fillRect(x-1,y-stem,3,stem,1);
     if(growth>30) {
       int spread=(growth-30)*100/70;
       crown(d,x,vigor,spread,wave-1);
+      if(growth>55){
+        int phase=(f+7)%32;
+        int sway=(phase<16 ? phase : 31-phase)/6-1;
+        lowerLeaves(d,x,y,vigor,(growth-55)*100/45,sway,mood==DRINK);
+      }
     }
   } else d.fillCircle(x,y-2,3,1);
 

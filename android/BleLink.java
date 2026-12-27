@@ -20,33 +20,46 @@ final class BleLink extends BluetoothGattCallback {
     private BluetoothGatt gatt;
     private BluetoothGattCharacteristic state,select;
     private boolean closed;
-    private int sent=-1;
-    private final Runnable timeout=()->fail("Tempo scaduto. Avvia una nuova ricerca.");
+    private int sent=-1, readFailures;
+    private String address;
+    private final String target;
+    private final Runnable timeout=()->fail("Tempo BLE scaduto");
     private final Runnable finishScan=this::finishSearch;
     private void finishSearch(){
         stopScan();
-        ui.status.setText(found.isEmpty()?"Nessuna Demetra trovata":"Scegli una scheda");
+        if(target!=null || found.isEmpty()){
+            fail(target==null?"Nessuna Demetra trovata":"Scheda non raggiungibile");
+            return;
+        }
+        ui.status.setText("Scegli una scheda");
     }
-    BleLink(MainActivity activity){ ui=activity; }
+    BleLink(MainActivity activity,String preferred){ ui=activity;target=preferred; }
 
     private final ScanCallback scan=new ScanCallback(){
         @Override public void onScanResult(int type,ScanResult result){
             if(closed || scanner==null)return;
             BluetoothDevice device=result.getDevice();
             String address=device.getAddress();
-            if(found.add(address)) ui.addDevice(address,()->connect(device));
+            if(address.equals(target)){connect(device);return;}
+            if(found.add(address)) ui.addDevice(address,()->{ui.selectDevice(address);connect(device);});
         }
         @Override public void onScanFailed(int code){
-            if(!closed)fail("Ricerca non riuscita ("+code+"). Riprova tra poco.");
+            if(!closed && scanner!=null)fail("Ricerca BLE fallita ("+code+")");
         }
     };
-    void start(){
-        BluetoothAdapter adapter=ui.getSystemService(BluetoothManager.class).getAdapter();
+    void start(boolean direct){
+        BluetoothManager manager=ui.getSystemService(BluetoothManager.class);
+        BluetoothAdapter adapter=manager==null?null:manager.getAdapter();
         if(adapter==null || !adapter.isEnabled() || (scanner=adapter.getBluetoothLeScanner())==null){
             fail("Attiva il Bluetooth e riprova.");
             return;
         }
-        ui.status.setText("Cerco Demetra via Bluetooth…");
+        if(direct && target!=null && BluetoothAdapter.checkBluetoothAddress(target)){
+            scanner=null;
+            connect(adapter.getRemoteDevice(target));
+            return;
+        }
+        ui.status.setText(target==null?"Cerco Demetra via Bluetooth…":"Cerco la tua Demetra…");
         ScanFilter filter=new ScanFilter.Builder().setServiceUuid(new ParcelUuid(uuid(1))).build();
         scanner.startScan(Collections.singletonList(filter),
             new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),scan);
@@ -55,36 +68,49 @@ final class BleLink extends BluetoothGattCallback {
     private void stopScan(){
         h.removeCallbacks(finishScan);
         if(scanner!=null){
-            try{ scanner.stopScan(scan); }catch(SecurityException ignored){}
+            try{ scanner.stopScan(scan); }catch(SecurityException|IllegalStateException ignored){}
             scanner=null;
         }
     }
     void close(){
+        if(closed)return;
         closed=true;
         stopScan();
         h.removeCallbacksAndMessages(null);
         if(gatt!=null){
-            try{ gatt.disconnect(); gatt.close(); }catch(SecurityException ignored){}
+            try{gatt.disconnect();}catch(SecurityException ignored){}
+            try{gatt.close();}catch(SecurityException ignored){}
             gatt=null;
         }
     }
     private void fail(String reason){
+        if(closed)return;
         close();
-        ui.bleError(reason);
+        ui.retryBle(this,reason);
     }
     private void connect(BluetoothDevice device){
         if(closed || gatt!=null)return;
         stopScan();
+        address=device.getAddress();
         ui.devices.removeAllViews();
         ui.status.setText("Connessione a Demetra…");
-        gatt=device.connectGatt(ui,false,this,BluetoothDevice.TRANSPORT_LE,
-            BluetoothDevice.PHY_LE_1M_MASK,h);
+        try{
+            gatt=device.connectGatt(ui,false,this,BluetoothDevice.TRANSPORT_LE,
+                BluetoothDevice.PHY_LE_1M_MASK,h);
+        }catch(SecurityException|IllegalStateException ex){fail("Bluetooth non disponibile");return;}
+        if(gatt==null){fail("Apertura BLE fallita");return;}
         h.postDelayed(timeout,12000);
     }
     @Override public void onConnectionStateChange(BluetoothGatt g,int code,int next){
         if(closed)return;
-        if(code!=0 || next==BluetoothProfile.STATE_DISCONNECTED) fail("Bluetooth disconnesso. Cerca di nuovo.");
-        else if(next==BluetoothProfile.STATE_CONNECTED && !g.discoverServices()) fail("Servizi non disponibili");
+        if(code!=0 || next==BluetoothProfile.STATE_DISCONNECTED){
+            fail("Bluetooth disconnesso (GATT "+code+")");
+        }else if(next==BluetoothProfile.STATE_CONNECTED){
+            h.removeCallbacks(timeout);
+            h.postDelayed(timeout,10000);
+            try{if(!g.discoverServices())fail("Servizi non disponibili");}
+            catch(SecurityException ex){fail("Autorizzazione Bluetooth mancante");}
+        }
     }
     @Override public void onServicesDiscovered(BluetoothGatt g,int code){
         if(closed)return;
@@ -104,7 +130,8 @@ final class BleLink extends BluetoothGattCallback {
         select.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
         select.setValue(ui.command(sent));
         h.postDelayed(timeout,6000);
-        if(!gatt.writeCharacteristic(select))fail("Invio non riuscito");
+        try{if(!gatt.writeCharacteristic(select))fail("Invio non riuscito");}
+        catch(SecurityException ex){fail("Autorizzazione Bluetooth mancante");}
     }
     @Override public void onCharacteristicWrite(BluetoothGatt g,BluetoothGattCharacteristic c,int code){
         if(closed)return;
@@ -115,15 +142,29 @@ final class BleLink extends BluetoothGattCallback {
     private void read(){
         if(closed)return;
         h.postDelayed(timeout,6000);
-        if(!gatt.readCharacteristic(state))fail("Lettura non riuscita");
+        try{if(!gatt.readCharacteristic(state))retryRead("Lettura non avviata");}
+        catch(SecurityException ex){fail("Autorizzazione Bluetooth mancante");}
+    }
+    private void retryRead(String reason){
+        h.removeCallbacks(timeout);
+        if(++readFailures<=2)h.postDelayed(this::read,350L*readFailures);
+        else fail(reason);
     }
     @Override public void onCharacteristicRead(BluetoothGatt g,BluetoothGattCharacteristic c,int code){
         if(closed)return;
         h.removeCallbacks(timeout);
-        if(code!=0 || c.getValue()==null){ fail("Lettura Bluetooth fallita"); return; }
+        if(code!=0 || c.getValue()==null){ retryRead("Lettura BLE fallita (GATT "+code+")"); return; }
         String[] data=new String(c.getValue(),StandardCharsets.US_ASCII).split("\\|");
-        if(data.length!=18 || !"DM3".equals(data[0])){fail("Verifica il firmware Demetra 0.4");return;}
+        if(data.length!=18 || !"DM3".equals(data[0])){
+            if(data.length>0 && ("DM2".equals(data[0]) || "DM1".equals(data[0]))){
+                close();ui.bleError("Aggiorna il firmware Demetra alla versione 0.4");
+            }else retryRead("Risposta BLE incompleta");
+            return;
+        }
         ui.showState(data,sent);
+        if(closed)return;
+        readFailures=0;
+        ui.bleReady(address);
         h.postDelayed(this::nextRequest,1000);
     }
 }

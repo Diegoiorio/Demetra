@@ -104,12 +104,14 @@ public class MainActivity extends Activity {
         TextView collection=line(head,"Le piante",23,ink);
         collection.setTypeface(Typeface.DEFAULT_BOLD);
         collection.setLayoutParams(weight());
-        Button custom=button("＋ Personalizza");
+        Button custom=filterButton("＋ Personalizza");
         custom.setTextSize(14);
         custom.setBackground(box(lime));
         custom.setOnClickListener(v->details(Catalog.CUSTOM));
+        head.addView(new View(this),dp(12),1);
         head.addView(custom);
         prefs=getSharedPreferences("garden",MODE_PRIVATE);
+        targetAddress=prefs.getString("ble.address",null);
         loadPersonal();
         root.addView(new View(this),-1,dp(18));
         search=new EditText(this);
@@ -120,36 +122,49 @@ public class MainActivity extends Activity {
         search.setBackground(box(0xffe6ede3));
         search.setSingleLine();
         search.setPadding(dp(15),0,dp(15),0);
-        root.addView(search,-1,dp(50));
-        root.addView(new View(this),-1,dp(10));
-        HorizontalScrollView strip=new HorizontalScrollView(this);
-        strip.setHorizontalScrollBarEnabled(false);
-        LinearLayout chips=row(null);
-        strip.addView(chips);
-        root.addView(strip);
+        search.setMinHeight(dp(50));
+        root.addView(search,-1,-2);
+        root.addView(new View(this),-1,dp(16));
+        FilterGrid shortcuts=new FilterGrid(4);
+        root.addView(shortcuts,-1,-2);
+        categoryPanel=new FilterGrid(4);
+        categoryPanel.setVisibility(View.GONE);
         String[] icons={"🌿","🌳","🌵","🌱","🌸","🍅","🍋","🌴"};
         for(int i=-4;i<8;i++){
             int key=i;
-            String name=i==-4?"Tutte":i==-3?"★ Preferite":i==-2?"Recenti":i==-1?"Le mie":icons[i]+" "+Catalog.categories[i];
-            Button chip=sections[i+4]=button(name);
-            chip.setTextSize(14);
-            chip.setPadding(dp(14),0,dp(14),0);
-            chip.setOnClickListener(v->{section=key;filter();});
-            chips.addView(chip);
-            chips.addView(new View(this),dp(6),1);
+            String name=i==-4?"Tutte":i==-3?"★ Preferite":i==-2?"Recenti":i==-1?"Le mie":icons[i]+"  "+Catalog.categories[i];
+            Button chip=sections[i+4]=filterButton(name);
+            chip.setOnClickListener(v->{
+                section=section==key && key>=0?-4:key;
+                categoryPanel.setVisibility(View.GONE);
+                filter();
+            });
+            (key<0?shortcuts:categoryPanel).addView(chip);
         }
+        root.addView(new View(this),-1,dp(14));
+        FilterGrid tools=new FilterGrid(2);
+        categories=filterButton("Categorie");
+        categories.setOnClickListener(v->{
+            categoryPanel.setVisibility(categoryPanel.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);
+            updateTools();
+        });
+        tools.addView(categories);
+        filters=filterButton("Filtri");
+        filters.setOnClickListener(v->filtersDialog());
+        tools.addView(filters);
+        root.addView(tools,-1,-2);
+        LinearLayout.LayoutParams panelParams=new LinearLayout.LayoutParams(-1,-2);
+        panelParams.topMargin=dp(12);
+        root.addView(categoryPanel,panelParams);
         LinearLayout actions=row(root);
+        actions.setPadding(0,dp(8),0,dp(8));
         count=line(actions,"",14,ink);
         count.setLayoutParams(weight());
-        filters=button("Filtri");
-        filters.setTextSize(14);
-        filters.setOnClickListener(v->filtersDialog());
-        actions.addView(filters);
-        Button reset=button("Azzera");
-        reset.setTextSize(14);
+        reset=filterButton("Azzera");
         reset.setBackgroundColor(Color.TRANSPARENT);
         reset.setOnClickListener(v->{
-            section=-4;water=env=-1;search.setText("");strip.scrollTo(0,0);filter();
+            categoryPanel.setVisibility(View.GONE);
+            section=-4;water=env=-1;search.setText("");filter();
         });
         actions.addView(reset);
         list=column(root);
@@ -186,24 +201,117 @@ public class MainActivity extends Activity {
         parent.addView(spinner,-1,dp(50));
         return spinner;
     }
+    private Button categories,reset;
+    private FilterGrid categoryPanel;
+
+    // Misura anche emoji, scala dei caratteri e larghezza effettiva in multi-window.
+    private final class FilterGrid extends ViewGroup {
+        private final int maxColumns;
+        private final int gap=dp(12);
+        private int cols,cellWidth,cellHeight;
+        FilterGrid(int max){
+            super(MainActivity.this);
+            maxColumns=max;
+        }
+        @Override protected void onMeasure(int ws,int hs){
+            int width=MeasureSpec.getSize(ws), desired=dp(72);
+            int any=MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED);
+            for(int i=0;i<getChildCount();i++){
+                View child=getChildAt(i);
+                child.measure(any,any);
+                desired=Math.max(desired,child.getMeasuredWidth());
+            }
+            if(MeasureSpec.getMode(ws)==MeasureSpec.UNSPECIFIED)width=maxColumns*(desired+gap)-gap;
+            cols=maxColumns;
+            while(cols>1 && cols*(desired+gap)-gap>width)cols/=2;
+            cellWidth=Math.max(1,(width-(cols-1)*gap)/cols);
+            int exact=MeasureSpec.makeMeasureSpec(cellWidth,MeasureSpec.EXACTLY);
+            cellHeight=dp(48);
+            for(int i=0;i<getChildCount();i++){
+                View child=getChildAt(i);
+                child.measure(exact,any);
+                cellHeight=Math.max(cellHeight,child.getMeasuredHeight());
+            }
+            int exactHeight=MeasureSpec.makeMeasureSpec(cellHeight,MeasureSpec.EXACTLY);
+            for(int i=0;i<getChildCount();i++)getChildAt(i).measure(exact,exactHeight);
+            int rows=(getChildCount()+cols-1)/cols;
+            setMeasuredDimension(width,resolveSize(rows*(cellHeight+gap)-gap,hs));
+        }
+        @Override protected void onLayout(boolean changed,int left,int top,int right,int bottom){
+            for(int i=0;i<getChildCount();i++){
+                int x=(i%cols)*(cellWidth+gap), y=(i/cols)*(cellHeight+gap);
+                getChildAt(i).layout(x,y,x+cellWidth,y+cellHeight);
+            }
+        }
+    }
+
+    private Button filterButton(String text){
+        Button b=button(text);
+        b.setStateListAnimator(null);
+        b.setElevation(0);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setMinHeight(dp(48));
+        b.setSingleLine(false);
+        b.setEllipsize(null);
+        b.setTextSize(14);
+        b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        b.setPadding(dp(12),dp(11),dp(12),dp(11));
+        styleFilter(b,false);
+        return b;
+    }
+    private void styleFilter(Button b,boolean selected){
+        b.setSelected(selected);
+        b.setTextColor(selected?Color.WHITE:ink);
+        GradientDrawable shape=box(selected?ink:Color.WHITE);
+        shape.setCornerRadius(dp(16));
+        if(!selected)shape.setStroke(Math.max(1,dp(1)),0xffcbdcd1);
+        b.setBackground(new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x3461b68c),shape,null));
+    }
+    private void updateTools(){
+        boolean open=categoryPanel.getVisibility()==View.VISIBLE;
+        categories.setText((section>=0?Catalog.categories[section]:"Categorie")+(open?"  ▴":"  ▾"));
+        styleFilter(categories,open||section>=0);
+        int n=(water>=0?1:0)+(env>=0?1:0);
+        filters.setText(n==0?"Filtri  ▾":"Filtri  ·  "+n);
+        styleFilter(filters,n>0);
+        reset.setVisibility(section==-4 && n==0 && search.length()==0?View.INVISIBLE:View.VISIBLE);
+    }
+    private void options(LinearLayout body,String heading,String[] labels,int[] selection,int slot){
+        line(body,heading,16,ink).setTypeface(Typeface.DEFAULT_BOLD);
+        FilterGrid grid=new FilterGrid(2);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.setMargins(0,dp(8),0,dp(18));
+        body.addView(grid,lp);
+        for(int j=0;j<labels.length;j++){
+            final int key=j-1;
+            Button b=filterButton(labels[j]);
+            styleFilter(b,selection[slot]==key);
+            grid.addView(b);
+            b.setOnClickListener(v->{
+                selection[slot]=key;
+                for(int k=0;k<grid.getChildCount();k++)styleFilter((Button)grid.getChildAt(k),k==key+1);
+            });
+        }
+    }
     private void filtersDialog(){
         LinearLayout body=column(null);
-        body.setPadding(dp(20),dp(10),dp(20),dp(6));
-        Spinner w=selector(body,"Fabbisogno idrico",new String[]{"Tutti","Basso","Medio","Alto"},water+1);
-        Spinner e=selector(body,"Ambiente",new String[]{"Tutti","Interno","Esterno"},env+1);
-        new android.app.AlertDialog.Builder(this).setTitle("Filtra il catalogo").setView(body)
+        body.setPadding(dp(20),dp(16),dp(20),dp(4));
+        int[] selection={water,env};
+        options(body,"Fabbisogno idrico",new String[]{"Tutti","Basso","Medio","Alto"},selection,0);
+        options(body,"Ambiente",new String[]{"Tutti","Interno","Esterno"},selection,1);
+        ScrollView scroll=new ScrollView(this);
+        scroll.addView(body);
+        new android.app.AlertDialog.Builder(this).setTitle("Filtra il catalogo").setView(scroll)
             .setNegativeButton("Annulla",null).setPositiveButton("Applica",(d,i)->{
-                water=w.getSelectedItemPosition()-1;env=e.getSelectedItemPosition()-1;filter();
+                water=selection[0];env=selection[1];filter();
             }).show();
     }
     private boolean favorite(int i){return prefs.getBoolean("star."+Catalog.codes[i],false);}
     private void filter(){
-        for(int j=0;j<sections.length;j++){
-            sections[j].setBackground(box(j==section+4?ink:Color.WHITE));
-            sections[j].setTextColor(j==section+4?Color.WHITE:ink);
-        }
-        int n=(water>=0?1:0)+(env>=0?1:0);
-        filters.setText(n==0?"Filtri":"Filtri · "+n);
+        for(int j=0;j<sections.length;j++)styleFilter(sections[j],j==section+4);
+        updateTools();
         list.removeAllViews();
         String query=search.getText().toString();
         java.util.List<Integer> matches=new java.util.ArrayList<>();
@@ -281,24 +389,28 @@ public class MainActivity extends Activity {
             Button action=button(bluetooth?"Cerca schede vicine":"Usa rete Demetra");
             action.setBackground(box(selected?lime:Color.WHITE));
             action.setOnClickListener(v->{
-                dialog.dismiss();useBle=bluetooth;denied=false;startLink();
+                dialog.dismiss();useBle=bluetooth;denied=false;manualStop=false;
+                if(bluetooth)targetAddress=null; // La ricerca manuale lascia scegliere un altro vaso.
+                startLink();
             });
             panel.addView(action);
             Button settings=button(bluetooth?"Impostazioni Bluetooth":"Impostazioni Wi-Fi");
             settings.setBackgroundColor(Color.TRANSPARENT);
             settings.setTextSize(14);
             settings.setOnClickListener(v->{
-                dialog.dismiss();useBle=bluetooth;denied=false;
+                dialog.dismiss();stopLink();useBle=bluetooth;denied=false;manualStop=false;
                 startActivity(new Intent(bluetooth?Settings.ACTION_BLUETOOTH_SETTINGS:Settings.ACTION_WIFI_SETTINGS));
             });
             panel.addView(settings);
             body.addView(new View(this),-1,dp(9));
         }
-        if(connected){
-            Button disconnect=button("Disconnetti");
+        if(connected || (useBle && ble!=null)){
+            Button disconnect=button(connected?"Disconnetti":"Interrompi ricerca");
             disconnect.setTextColor(0xff9a392a);
             disconnect.setOnClickListener(v->{
-                dialog.dismiss();stopLink();status.setText("Disconnessa");
+                dialog.dismiss();manualStop=true;stopLink();
+                if(useBle){targetAddress=null;prefs.edit().remove("ble.address").apply();}
+                status.setText("Disconnessa");
                 message.setText("Apri Connessione per ricollegarti.");
             });
             body.addView(disconnect);
@@ -482,6 +594,56 @@ public class MainActivity extends Activity {
     }
     LinearLayout devices;
     private BleLink ble;
+    private String targetAddress;
+    private boolean manualStop;
+    private final Handler reconnect=new Handler(Looper.getMainLooper());
+    private int retries;
+    private static final int[] RETRY_SECONDS={2,4,8,15,30,30};
+
+    void selectDevice(String address){
+        targetAddress=address;
+        retries=0;
+    }
+    void bleReady(String address){
+        retries=0;
+        targetAddress=address;
+        if(!address.equals(prefs.getString("ble.address",null)))
+            prefs.edit().putString("ble.address",address).apply();
+    }
+    private void openBle(){
+        ble=new BleLink(this,targetAddress);
+        try{
+            ble.start(retries==1);
+        }catch(SecurityException ex){
+            bleError("Permesso Bluetooth mancante");
+        }catch(IllegalStateException ex){
+            ble.close();
+            retryBle(ble,"Bluetooth non disponibile");
+        }
+    }
+    void retryBle(BleLink failed,String reason){
+        if(failed!=ble || manualStop || !useBle)return;
+        // Non ripetere una scrittura che potrebbe essere già arrivata al vaso.
+        boolean uncertain=pending>=0;
+        pending=-1;
+        connected=false;
+        enable(false);
+        devices.removeAllViews();
+        humidity.setText("— %");
+        info.setText("Dati non aggiornati");
+        android.util.Log.w("DemetraBLE",reason);
+        if(retries>=RETRY_SECONDS.length){
+            bleError(reason);
+            return;
+        }
+        int delay=RETRY_SECONDS[retries++];
+        status.setText(reason+" · Riprovo tra "+delay+" s");
+        message.setText(uncertain?"Scelta non confermata. Controlla il profilo al rientro.":
+            "Tentativo "+retries+" di "+RETRY_SECONDS.length+" · Tieni la scheda vicina.");
+        reconnect.postDelayed(()->{
+            if(ble==failed && useBle && !manualStop)openBle();
+        },delay*1000L);
+    }
     private boolean useBle=true, requesting, resumed;
     private final String[] permissions=Build.VERSION.SDK_INT>=31 ?
         new String[]{"android.permission.BLUETOOTH_SCAN","android.permission.BLUETOOTH_CONNECT"}:
@@ -494,6 +656,8 @@ public class MainActivity extends Activity {
         devices.addView(device);
     }
     void bleError(String reason){
+        reconnect.removeCallbacksAndMessages(null);
+        if(ble!=null){ble.close();ble=null;}
         status.setText(reason);
         message.setText("Verifica Bluetooth e autorizzazioni."+
             (Build.VERSION.SDK_INT<31?" Attiva anche la posizione.":""));
@@ -501,8 +665,15 @@ public class MainActivity extends Activity {
         connected=false;
         enable(false);
         devices.removeAllViews();
+        if(useBle){
+            Button retry=button("Riprova ora");
+            retry.setOnClickListener(v->{denied=false;manualStop=false;startLink();});
+            devices.addView(retry);
+        }
     }
     private void stopLink(){
+        reconnect.removeCallbacksAndMessages(null);
+        retries=0;
         generation++;
         pending=-1;
         if(ble!=null){ble.close();ble=null;}
@@ -527,8 +698,7 @@ public class MainActivity extends Activity {
                     return;
                 }
             }
-            ble=new BleLink(this);
-            try{ble.start();}catch(SecurityException ex){ble.close();bleError("Permesso Bluetooth mancante");}
+            openBle();
         }else{
             status.setText("Cerco Demetra via Wi-Fi…");
             message.setText("Collegati alla rete Demetra senza Internet.");
@@ -550,12 +720,16 @@ public class MainActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();
         resumed=true;
-        if(!requesting && (!useBle || !denied))startLink();
+        if(!manualStop && ble==null && worker==null && !requesting && (!useBle || !denied))
+            startLink();
     }
     @Override protected void onPause(){
         resumed=false;
-        stopLink();
         super.onPause();
+    }
+    @Override protected void onStop(){
+        stopLink();
+        super.onStop();
     }
     private String[] request(int id) throws Exception {
         ConnectivityManager cm=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
