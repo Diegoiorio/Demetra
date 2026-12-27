@@ -1,0 +1,13 @@
+WifiLocal.h
+android/out/
+*.jks
+*.keystore
+*.apk
+*.idsig
+/build/
+/.vscode/
+android/local.properties
+android/.gradle/
+android/build/
+/profiles
+/profiles.exe
