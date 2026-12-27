@@ -7,12 +7,12 @@
 inline void formatState(char (&reply)[160], Irrigation& ir, StartupSafety& safety,
                         MoistureSensor& sensor, bool accepted) {
     const char* status = ir.getError()[0] ? ir.getError() : safety.getStatus();
-    auto v=ProfileStore::current.fields;
-    snprintf(reply,sizeof(reply),"DM2|%s|%d|%d|%d|%d|%d|%s|%d|%d|%d|%d|%d|%d|%d|%d",
+    auto v=ProfileStore::legacy>=0 ? ProfileStore::legacyCustom : ProfileStore::current.fields;
+    snprintf(reply,sizeof(reply),"DM3|%s|%d|%d|%d|%d|%d|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d",
       ACTIVE_PROFILE.name,sensor.getHumidity(),ACTIVE_PROFILE.minHumidity,
       ACTIVE_PROFILE.targetHumidity,doseMl(),ir.getWaterUsedMl(),
       status ? status : ir.getStatus(),accepted?1:0,waterLimitMl(),
-      v[0],v[1],v[2],v[3],v[4],v[5]);
+      v[0],v[1],v[2],v[3],v[4],v[5],ACTIVE_PROFILE.category,ProfileStore::legacy);
 }
 
 #if CONNECTION_MODE == DEMETRA_BLUETOOTH

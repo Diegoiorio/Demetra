@@ -30,13 +30,13 @@ namespace PlantWifi {
     lastPoll = millis();
     int size = udp.parsePacket();
     if (size <= 0) return;
-    char data[16] = {};
+    char data[24] = {};
     int n = udp.read((uint8_t*)data,sizeof(data));
-    if ((size!=4 && size!=10) || n!=size || memcmp(data,"DM2",3)) return;
+    if ((size!=4 && size!=17) || n!=size || memcmp(data,"DM3",3)) return;
     ProfileStore::Command cmd{};
     memcpy(&cmd,data+3,n-3);
-    bool accepted = (size==4 && cmd.id=='?') ||
-      (safety.isArmed() && sensor.isValid() && ir.selectProfile(cmd,size==10));
+    bool accepted = (size==4 && data[3]=='?') ||
+      (size==17 && safety.isArmed() && sensor.isValid() && ir.selectProfile(cmd));
     char reply[160];
     formatState(reply,ir,safety,sensor,accepted);
     IPAddress ip = udp.remoteIP();

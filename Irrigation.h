@@ -131,6 +131,7 @@ public:
   void update(int humidity) {
 
     budget.update();
+    if(ProfileStore::needsImport()){ pump.stop(); return; }
 
     if (!SIMULATION_MODE) {
 
@@ -262,7 +263,7 @@ public:
     switch (state) {
 
       case IrrigationState::MONITORING:
-        return "Monitoraggio";
+        return ProfileStore::needsImport() ? "Importa da app" : "Monitoraggio";
 
       case IrrigationState::WATERING:
         return "Irrigazione";
@@ -281,19 +282,18 @@ public:
   }
 
   IrrigationState getState() const { return state; }
-  bool selectProfile(ProfileStore::Command cmd, bool customData) {
+  bool selectProfile(ProfileStore::Command cmd) {
     if (!SIMULATION_MODE || state != IrrigationState::MONITORING || pump.isActive()) return false;
-    if (!customData) memcpy(cmd.fields,ProfileStore::current.fields,6);
-    if (!ProfileStore::valid(cmd) || (customData && cmd.id!=CUSTOM_ID)) return false;
-    if (!memcmp(&cmd,&ProfileStore::current,sizeof cmd)) return true;
-    PlantProfile next = cmd.id==CUSTOM_ID ? ProfileStore::custom(cmd) : PLANT_PROFILES[cmd.id];
+    if (!ProfileStore::valid(cmd)) return false;
+    if (ProfileStore::legacy<0 && !memcmp(&cmd,&ProfileStore::current,sizeof cmd)) return true;
+    PlantProfile next = ProfileStore::profile(cmd);
     int dose = ACTIVE_POT.doseOverrideMl > 0 ? ACTIVE_POT.doseOverrideMl : next.doseMl;
     int limit = ACTIVE_POT.maxWaterOverrideMl > 0 ? ACTIVE_POT.maxWaterOverrideMl : next.maxDailyWaterMl;
     if (next.minHumidity < 0 || next.targetHumidity > 100 ||
         next.minHumidity >= next.targetHumidity || limit < dose ||
         !pump.calculateDurationMs(dose)) return false;
     if (!ProfileStore::save(cmd)) return false;
-    ACTIVE_PROFILE = next;
+    ACTIVE_PROFILE = ProfileStore::profile(ProfileStore::current);
     drySamples = doseCount = ineffectiveDoses = 0;
     return true;
   }

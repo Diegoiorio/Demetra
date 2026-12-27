@@ -128,6 +128,8 @@ public:
         d.drawCircle(10,23+f%3,6,1);
         d.drawLine(14,27+f%3,18,31+f%3,1);
       }
+    } else if(ProfileStore::needsImport()) {
+      mood=PAUSE; text="Importa da app";
     } else if(state==IrrigationState::WATERING && ir.isDelivering()) {
       water=true; x=23; mood=DRINK;
       timer=ir.getTimerRemainingMs();

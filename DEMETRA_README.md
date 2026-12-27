@@ -1,6 +1,6 @@
 # Demetra — Autoannaffiatore intelligente
 
-> **Versione 0.3** — Vedere [README.md](README.md) per catalogo, persistenza, DM2 e configurazione attuale. Le sezioni seguenti documentano lo sviluppo precedente. Le istruzioni DM1 e il ripristino automatico del Ficus a ogni avvio sono superati.
+> **Versione 0.4** — Vedere [README.md](README.md) per catalogo, persistenza, DM3 e configurazione attuale. Le sezioni seguenti documentano lo sviluppo precedente. Le istruzioni DM1/DM2 e il ripristino automatico del Ficus a ogni avvio sono superati.
 
 ## Android 0.2 e Bluetooth LE
 

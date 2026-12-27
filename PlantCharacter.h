@@ -1,5 +1,6 @@
-﻿#pragma once
+#pragma once
 #include <Adafruit_SSD1306.h>
+#include "Config.h"
 
 namespace Garden {
 using Screen = Adafruit_SSD1306;
@@ -40,6 +41,77 @@ inline void leaf(Screen& d,int x,int side,int vigor,int growth,int sway) {
   }
 }
 
+// Silhouette nella fascia gialla, da y=0 a y=15. Le estremità
+// scendono quando manca acqua, senza invadere il vaso.
+inline void crown(Screen& d,int x,int vigor,int spread,int sway) {
+  int group=ACTIVE_PROFILE.category;
+  if(group==0 || spread<85) {
+    leaf(d,x,-1,vigor,spread,sway);
+    leaf(d,x,1,vigor,spread,-sway);
+    return;
+  }
+  int dropBy=(100-vigor)/25;
+  int cx=x+sway, y=4+dropBy;
+  d.drawLine(x,15,cx,y,1);
+  switch(group) {
+    case 1: // bonsai a palchi
+      d.drawLine(x-1,15,cx-3,10,1);
+      d.drawLine(cx-3,10,cx,y,1);
+      for(int side : {-1,1}) {
+        int a=cx+side*12,b=9+dropBy/2+side;
+        d.drawLine(cx,13,a,b,1);
+        d.fillRoundRect(a-7,b-2,15,5,2,1);
+        d.fillCircle(a, b-2, 2,1);
+      }
+      d.fillRoundRect(cx-9,y-3,19,5,2,1);
+      d.drawFastHLine(cx-4,y-2,5,0);
+      break;
+    case 2: // agave
+      for(int i=-2;i<=2;i++)
+        d.fillTriangle(x+i*3-2,15,x+i*3+2,15,cx+i*8,1+abs(i)*4+dropBy,1);
+      break;
+    case 3: // spiga aromatica
+      for(int j=0;j<3;j++)for(int s : {-1,1}){
+        int a=cx+s*(5+j*3), b=j*4+dropBy;
+        d.fillTriangle(cx,5+j*5,a,b,a-s*2,b+3,1);
+        d.drawLine(cx,5+j*5,a,b+1,1);
+      }
+      d.fillCircle(cx,y-1,2,1);
+      break;
+    case 4: // fiore
+      for(int s : {-1,1}){
+        d.fillCircle(cx+s*4,y+1,3,1);
+        d.fillTriangle(x,15,x+s*11,10+dropBy,x+s*8,15,1);
+      }
+      d.fillCircle(cx,y-1,3,1); d.fillCircle(cx,y+4,3,1);
+      d.fillCircle(cx,y+1,2,0);
+      break;
+    case 5: // orto
+      for(int s : {-1,1}){
+        d.drawLine(cx,3,cx+s*9,y,1);
+        d.fillCircle(cx+s*9,y+3,4,1);
+        d.drawPixel(cx+s*9-1,y+2,0);
+      }
+      d.fillTriangle(cx,6,cx-6,0,cx+6,0,1);
+      break;
+    case 6: // frutto
+      d.fillCircle(cx,y+2,5,1);
+      d.drawFastVLine(cx-3,y+1,3,0);
+      d.fillTriangle(cx,y,cx+7,0,cx+13,1,1);
+      d.fillTriangle(cx,y,cx-8,0,cx-13,2,1);
+      break;
+    case 7: // palma
+      for(int s : {-1,1}){
+        int base=5+dropBy;
+        d.fillTriangle(cx,base,cx+s*8,0+dropBy,cx+s*4,base,1);
+        d.fillTriangle(cx,base,cx+s*14,base-3,cx+s*19,base+2,1);
+        d.fillTriangle(cx,base,cx+s*11,base+2,cx+s*14,base+6,1);
+        d.drawLine(cx,base,cx+s*7,base+6,1);
+      }
+      break;
+  }
+}
+
 inline void plant(Screen& d,int x,int y,int vigor,Mood mood,
                   unsigned long f,int growth=100,bool look=false) {
   int wave=(f%32<16 ? int(f%16) : 15-int(f%16))/6;
@@ -48,8 +120,7 @@ inline void plant(Screen& d,int x,int y,int vigor,Mood mood,
     if(stem) d.fillRect(x-1,y-stem,3,stem,1);
     if(growth>30) {
       int spread=(growth-30)*100/70;
-      leaf(d,x,-1,vigor,spread,wave-1);
-      leaf(d,x,1,vigor,spread,1-wave);
+      crown(d,x,vigor,spread,wave-1);
     }
   } else d.fillCircle(x,y-2,3,1);
 

@@ -16,15 +16,14 @@ namespace PlantBle {
 
 #if defined(ARDUINO_ARCH_ESP32)
   static BLECharacteristic* state;
-  struct Request { ProfileStore::Command cmd; bool custom; };
+  struct Request { ProfileStore::Command cmd; };
   static QueueHandle_t pending;
   static std::atomic<bool> restart{false};
   class Selection : public BLECharacteristicCallbacks {
     void onWrite(BLECharacteristic* c) override {
       auto value = c->getValue();
-      if(value.length()!=1 && value.length()!=7) return;
+      if(value.length()!=sizeof(ProfileStore::Command)) return;
       Request r{};
-      r.custom=value.length()==7;
       memcpy(&r.cmd,value.c_str(),value.length());
       xQueueOverwrite(pending,&r);
     }
@@ -57,13 +56,13 @@ namespace PlantBle {
     Request r{};
     if(!xQueueReceive(pending,&r,0)) return 0;
     cmd=r.cmd;
-    return r.custom?7:1;
+    return sizeof(cmd);
   }
   inline void publish(char* data) { state->setValue((uint8_t*)data,strlen(data)); }
 #else
   static BLEService service(SERVICE);
   static BLECharacteristic state(STATE,BLERead,160);
-  static BLECharacteristic selection(SELECT,BLEWrite,7);
+  static BLECharacteristic selection(SELECT,BLEWrite,sizeof(ProfileStore::Command));
   inline bool start() {
     if (!BLE.begin()) return false;
     BLE.setLocalName("Demetra");
@@ -78,7 +77,7 @@ namespace PlantBle {
     BLE.poll();
     if(!selection.written()) return 0;
     int n=selection.valueLength();
-    if(n!=1 && n!=7) return 0;
+    if(n!=sizeof(cmd)) return 0;
     memcpy(&cmd,selection.value(),n);
     return n;
   }
@@ -103,7 +102,7 @@ namespace PlantBle {
     ProfileStore::Command cmd{};
     int n=receive(cmd);
     if (n) {
-      accepted = safety.isArmed() && sensor.isValid() && ir.selectProfile(cmd,n==7);
+      accepted = safety.isArmed() && sensor.isValid() && ir.selectProfile(cmd);
     } else if (millis()-lastState<200) return;
     lastState=millis();
     char reply[160];

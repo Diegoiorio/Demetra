@@ -122,7 +122,7 @@ final class BleLink extends BluetoothGattCallback {
         h.removeCallbacks(timeout);
         if(code!=0 || c.getValue()==null){ fail("Lettura Bluetooth fallita"); return; }
         String[] data=new String(c.getValue(),StandardCharsets.US_ASCII).split("\\|");
-        if(data.length!=16 || !"DM2".equals(data[0])){fail("Verifica il firmware Demetra 0.3");return;}
+        if(data.length!=18 || !"DM3".equals(data[0])){fail("Verifica il firmware Demetra 0.4");return;}
         ui.showState(data,sent);
         h.postDelayed(this::nextRequest,1000);
     }

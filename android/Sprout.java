@@ -55,7 +55,96 @@ final class Sprout extends View {
         for(int i=0;i<petals;i++){c.rotate(360f/petals);oval(0,-r,r*.75f,r,color);}
         oval(0,0,r*.78f,r*.78f,0xffffcf55);c.restore();
     }
+    private static final int[] petals={0xfff880bf,0xfffff8dd,0xffff8551,0xffb697ed,0xfff9efce,0xff88aaff,0xffff6d55};
+    private static final int[] fruit={0xffffdf54,0xffff9932,0xffffba51,0xff6970bf,0xffff5654,0xffda427c};
+    private void garden(){
+        int g=Catalog.category[id];
+        int k=id>=Catalog.BASE?0:id;
+        int green=k%3==0?0xff29886d:k%3==1?0xff50ab70:0xff7cba57;
+        if(g==1){
+            int color=k==33?0xffed7151:k==36?0xff91b57d:green;
+            bar(60,70,51,48,8,0xffa36446);bar(51,48,68,28,6,0xffa36446);
+            for(int j=0;j<3;j++){
+                int x=j==0?61:j==1?34:82,y=j==0?22:j==1?40:46;
+                bar(56,47,x,y,4,0xffa36446);
+                for(int a=-1;a<=1;a++){
+                    if(k==34)leaf(x+a*8,y+9,a*22,26,10,color);
+                    else oval(x+a*10,y+Math.abs(a)*4,11+k%4,9+k%5,a==0?color:jade);
+                }
+                if(k==35||k==37)bloom(x,y,k==35?white:peach,5,4);
+                if(k==32||k==38)oval(x-3,y-5,8,4,k==32?mint:lemon);
+            }
+        }else if(g==4){
+            int color=petals[Math.max(0,k-52)];
+            for(int j=-1;j<=1;j++){
+                int x=60+j*24,y=26+Math.abs(j)*14;
+                bar(60,70,x,y,3,jade);leaf(60,68,j*65,29,11,green);
+                if(k==57)for(int a=-1;a<=1;a++)bloom(x+a*8,y+(a==0?-6:2),color,5,5);
+                else bloom(x,y,color,k==56||k==58?11:4+k%3,k==55?9:7);
+            }
+        }else if(g==6 || g==5 && (k==59||k==60||k>=63&&k<=66)){
+            int color=g==6?fruit[Math.max(0,k-69)]:k==65?0xff82469e:k==64||k==63?jade:0xffff574b;
+            for(int j=-1;j<=1;j++){
+                int x=60+j*25,y=26+Math.abs(j)*15;
+                bar(60,69,x,y,3,jade);
+                leaf(x,y-2,j==1?-50:38,21,10,mint);
+                if(k==72||k==74){
+                    for(int i=0;i<6;i++)oval(x+(i%3-1)*7,y+6+i/3*8,6,6,color);
+                }else{
+                    c.save();c.rotate(j*17,x,y);
+                    int r=k==60?5:k==64?7:k==71?14:11;
+                    oval(x,y+9,r,k==60||k==63||k==64||k==65?16:k==69?14:11,color);
+                    oval(x-3,y+5,2,3,0x88ffffff);
+                    if(k==73)for(int i=0;i<4;i++)oval(x-6+i*4,y+10+i%2*4,1,1,white);
+                    if(k==66)oval(x,y+16,7,5,white);
+                    c.restore();
+                }
+            }
+        }else if(g==2){
+            if(k==41||k==45){
+                for(int j=-1;j<=1;j++){
+                    oval(60+20*j,49+5*Math.abs(j),13,k==45?23:14,green);
+                    if(k==41)bar(60+j*20,38,60+j*20,50,2,jade);
+                }
+                if(k==45)bloom(80,29,peach,5,4);
+            }else{
+                for(int i=-3;i<=3;i++)
+                    leaf(60+i*3,70,i*(k==42?30:21),55-Math.abs(i)*6,k==43?5:12,
+                         i%2==0?green:k==39?0xff9ed5ce:mint);
+                if(k==44)bloom(60,19,peach,7,7);
+                if(k==40)for(int i=0;i<5;i++)bar(56,26+6*i,64,26+6*i,2,white);
+            }
+        }else{
+            int branches=(k==26||k==29)?2:3;
+            for(int j=-branches;j<=branches;j++){
+                int angle=j*(k==48?10:16+k%8),len=54-Math.abs(j)*(k%5+1);
+                int color=j%2==0?green:k==31?0xffae80bb:k==80?0xffd77f9b:mint;
+                if(k==26||k==29||k==46||k==49){
+                    c.save();c.rotate(j*(k==46?32:k==49?26:39),60,68);bar(60,68,60,68-len,2,jade);
+                    oval(60,68-len,k==26?12:9,10,color);
+                    if(g==3)oval(68,73-len,6,5,lemon);
+                    c.restore();
+                }else{
+                    leaf(60,70,angle,len,k==23||k==48?3:k==27?6:k==77?16:9+k%6,color);
+                    if(k==67||k==78||k==80){
+                        c.save();c.rotate(angle,60,70);bar(60,65,60,30,2,k==67?peach:lemon);c.restore();
+                    }
+                }
+            }
+            if(k==61||k==68||k==76||k==30||k==77||k==25){
+                for(int j=-1;j<=1;j++){
+                    int angle=j*(k==77?42:k==30?65:32);
+                    int col=k==61?lemon:k==76?0xff126451:k==30?mint:jade;
+                    leaf(60,70,angle,k==61?32:k==68?39:55,k==30?5:k==76?21:15,col);
+                }
+            }
+            if(k==75)for(int i=0;i<3;i++)leaf(60,34,25+i*24,24,5,0xffffa74c);
+            if(k==79)bloom(60,28,0xffec6278,3,10);
+        }
+    }
+
     private void foliage(){
+        if(id>=23){garden();return;}
         bar(60,73,60,37,4,jade);
         switch(id){
             case 0:

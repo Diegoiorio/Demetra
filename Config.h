@@ -23,12 +23,6 @@ constexpr bool SIMULATION_MODE = true;
 // SELEZIONE PIANTA
 // ==========================================
 
-constexpr PlantType SELECTED_PLANT =
-  PlantType::FICUS;
-
-constexpr PlantProfile DEFAULT_ACTIVE_PROFILE =
-  PLANT_PROFILES[static_cast<int>(SELECTED_PLANT)];
-
 // ==========================================
 // CONFIGURAZIONE VASO
 // ==========================================
