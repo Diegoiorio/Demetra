@@ -1,4 +1,5 @@
 #pragma once
+#include "BleState.h"
 #if defined(ARDUINO_ARCH_ESP32)
 #include <BLEDevice.h>
 #include <atomic>
@@ -34,7 +35,7 @@ namespace PlantBle {
       restart.store(true);
     }
   };
-  inline bool start() {
+  inline bool start(BleState initial) {
     pending=xQueueCreate(1,sizeof(Request));
     if(!pending) return false;
     BLEDevice::init("Demetra");
@@ -44,6 +45,7 @@ namespace PlantBle {
     state = service->createCharacteristic(STATE,BLECharacteristic::PROPERTY_READ);
     auto select = service->createCharacteristic(SELECT,BLECharacteristic::PROPERTY_WRITE);
     select->setCallbacks(new Selection());
+    state->setValue(initial.bytes,sizeof initial.bytes);
     service->start();
     auto ad = BLEDevice::getAdvertising();
     ad->addServiceUUID(SERVICE);
@@ -58,18 +60,19 @@ namespace PlantBle {
     cmd=r.cmd;
     return sizeof(cmd);
   }
-  inline void publish(char* data) { state->setValue((uint8_t*)data,strlen(data)); }
+  inline void publish(BleState data) { state->setValue(data.bytes,sizeof data.bytes); }
 #else
   static BLEService service(SERVICE);
-  static BLECharacteristic state(STATE,BLERead,160);
+  static BLECharacteristic state(STATE,BLERead,sizeof(BleState));
   static BLECharacteristic selection(SELECT,BLEWrite,sizeof(ProfileStore::Command));
-  inline bool start() {
+  inline bool start(BleState initial) {
     if (!BLE.begin()) return false;
     BLE.setLocalName("Demetra");
     BLE.setDeviceName("Demetra");
     BLE.setAdvertisedService(service);
     service.addCharacteristic(state);
     service.addCharacteristic(selection);
+    state.writeValue(initial.bytes,sizeof initial.bytes);
     BLE.addService(service);
     return BLE.advertise();
   }
@@ -81,7 +84,7 @@ namespace PlantBle {
     memcpy(&cmd,selection.value(),n);
     return n;
   }
-  inline void publish(char* data) { state.writeValue(data); }
+  inline void publish(BleState data) { state.writeValue(data.bytes,sizeof data.bytes); }
 #endif
 
   inline const char* diagnostic() {
@@ -91,7 +94,7 @@ namespace PlantBle {
 
   inline void begin() {
     if (!SIMULATION_MODE) return;
-    ready = start();
+    ready = start(encodeBleState(-1,0,"Avvio sicuro",false));
     Serial.println(diagnostic());
   }
 
@@ -105,8 +108,8 @@ namespace PlantBle {
       accepted = safety.isArmed() && sensor.isValid() && ir.selectProfile(cmd);
     } else if (millis()-lastState<200) return;
     lastState=millis();
-    char reply[160];
-    formatState(reply,ir,safety,sensor,accepted);
-    publish(reply);
+    const char* status=ir.getError()[0] ? ir.getError() : safety.getStatus();
+    publish(encodeBleState(sensor.getHumidity(),ir.getWaterUsedMl(),
+                           status ? status : ir.getStatus(),accepted));
   }
 }

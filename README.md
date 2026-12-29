@@ -8,7 +8,7 @@ Autoannaffiatore sperimentale con mascotte OLED, firmware Arduino e app Android 
 
 1. Aprire `Demetra.ino` dalla cartella Demetra con Arduino UNO R4 WiFi. Configurazione provata in compilazione con core Renesas UNO 1.6.0, ArduinoBLE 2.1.1, Arduino_SpiNINA 0.0.2, Adafruit GFX 2.0.1, BusIO 1.17.4 e SSD1306 2.5.18.
 2. Compilare con `arduino-cli compile --fqbn arduino:renesas_uno:unor4wifi .` e caricare sulla scheda. Sul monitor seriale a 115200 baud verificare l'avvio BLE. Il supporto ESP32 è sperimentale e non collaudato.
-3. Installare l'app **0.4** su Android 8 o successivo. Aggiornare insieme firmware e app perché il protocollo DM3 sostituisce DM2. Autorizzare i dispositivi vicini, oppure la posizione fino ad Android 11. Selezionare la scheda trovata. Il menu **Connessione** permette di ripetere la ricerca, cambiare modalità, aprire le impostazioni del telefono o disconnettersi.
+3. Installare l'app **0.4.3** su Android 8 o successivo. Aggiornare insieme firmware e app perché il protocollo DM3 sostituisce DM2. Autorizzare i dispositivi vicini, oppure la posizione fino ad Android 11. Selezionare la scheda trovata. Il menu **Connessione** permette di ripetere la ricerca, cambiare modalità, aprire le impostazioni del telefono o disconnettersi.
 4. In Monitoraggio, toccare **Scegli** per attivare un profilo o il nome della pianta per aprirne la scheda. Il riquadro animato mostra la pianta attiva. **Personalizza** modifica un profilo a sei campi. Attendere la conferma prima di riavviare.
 5. Confrontare nome e umidità con l'OLED, simulare un ciclo, poi verificare il ripristino dopo un riavvio. Il registro dell'acqua rimane in RAM e si azzera al riavvio. Il cambio di pianta conserva le dosi in corso di validità.
 
@@ -34,6 +34,12 @@ Le schede riportano fasce di temperatura indicative di crescita, non temperature
 
 `ProfileStore.h` salva il profilo in EEPROM (byte 0–15 su UNO R4) o Preferences su ESP32. Controlla versione, intervalli e checksum al ripristino. Il messaggio DM3 di 14 byte contiene il nome OLED ASCII maiuscolo o numerico (7 byte con terminatore e padding a zero), la categoria (0–7) e i sei valori nell'ordine della scheda. Il firmware non contiene gli indici del catalogo corrente.
 
+## Correzione BLE 0.4.3
+
+Aggiornare firmware e APK insieme. Lo stato BLE è un pacchetto binario D4 di 21 byte, leggibile con una singola risposta ATT già con MTU 23. Il valore viene inizializzato prima che la scheda sia visibile. Questo evita la lettura a segmenti che poteva terminare con GATT 7 (offset non valido). Nessuna modifica alla memoria dei profili, al comando di selezione o al Wi-Fi. L’app accetta ancora il testo DM3 dai vecchi firmware, ma la correzione della lunghezza richiede il nuovo firmware.
+
+Per il collaudo tenere aperta l’app, verificare la prima lettura, poi cambiare il potenziometro e selezionare un profilo. Spegnere e riaccendere la scheda e controllare il recupero dei valori. La prova su telefono e scheda resta necessaria.
+
 ## Collegamenti
 
 - `DEMETRA_BLUETOOTH` in `Config.h` abilita la lettura GATT e la scrittura del profilo DM3 completo. Il prototipo BLE non autentica i client. Chi è vicino può cambiare e salvare il profilo simulato.
@@ -57,8 +63,9 @@ Per i test C++ da PC con memoria e tempo simulati eseguire `g++ -std=c++17 -Ites
 Per provare anche il trasferimento dei dati Java → C++ su Windows con JDK 17 e g++, dalla radice del progetto:
 
 ```powershell
-javac -encoding UTF-8 -d $env:TEMP android/Catalog.java tests/CatalogTest.java
+javac -encoding UTF-8 -d $env:TEMP android/Catalog.java android/BleState.java tests/CatalogTest.java tests/BleStateTest.java
 java -ea -cp $env:TEMP it.diego.demetra.CatalogTest "$env:TEMP/demetra-frames.bin"
 g++ -std=c++17 -Itests/host -I. tests/profiles.cpp -o profiles.exe
-.\profiles.exe "$env:TEMP/demetra-frames.bin"
+.\profiles.exe "$env:TEMP/demetra-frames.bin" "$env:TEMP/demetra-replies.bin"
+java -ea -cp $env:TEMP it.diego.demetra.BleStateTest "$env:TEMP/demetra-replies.bin"
 ```

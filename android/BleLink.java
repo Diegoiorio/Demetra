@@ -6,7 +6,6 @@ import android.os.*;
 import java.util.UUID;
 import java.util.Collections;
 import java.util.HashSet;
-import java.nio.charset.StandardCharsets;
 
 // Tutto lo stato GATT viene gestito sul thread principale, una richiesta per volta.
 final class BleLink extends BluetoothGattCallback {
@@ -154,10 +153,11 @@ final class BleLink extends BluetoothGattCallback {
         if(closed)return;
         h.removeCallbacks(timeout);
         if(code!=0 || c.getValue()==null){ retryRead("Lettura BLE fallita (GATT "+code+")"); return; }
-        String[] data=new String(c.getValue(),StandardCharsets.US_ASCII).split("\\|");
-        if(data.length!=18 || !"DM3".equals(data[0])){
-            if(data.length>0 && ("DM2".equals(data[0]) || "DM1".equals(data[0]))){
-                close();ui.bleError("Aggiorna il firmware Demetra alla versione 0.4");
+        String[] data=BleState.decode(c.getValue());
+        if(data==null){
+            byte[] raw=c.getValue();
+            if(raw.length>=3 && raw[0]=='D' && raw[1]=='M' && (raw[2]=='1'||raw[2]=='2')){
+                close();ui.bleError("Aggiorna il firmware Demetra");
             }else retryRead("Risposta BLE incompleta");
             return;
         }

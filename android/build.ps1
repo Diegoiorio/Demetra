@@ -7,7 +7,7 @@ Push-Location $PSScriptRoot
 try {
   New-Item -ItemType Directory -Force out/classes | Out-Null
   $jar="$Platform\android.jar"
-  javac -encoding UTF-8 -source 8 -target 8 -classpath $jar -d out/classes MainActivity.java BleLink.java Sprout.java Catalog.java
+  javac -encoding UTF-8 -source 8 -target 8 -classpath $jar -d out/classes MainActivity.java BleLink.java BleState.java Sprout.java Catalog.java
   Check-BuildStep
   jar cf out/code.jar -C out/classes .
   Check-BuildStep

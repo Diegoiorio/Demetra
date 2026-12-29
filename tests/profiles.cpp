@@ -1,6 +1,7 @@
 #define ARDUINO_UNOR4_WIFI 1
 #define CONNECTION_MODE 0
 #include "PlantLink.h"
+#include "BleState.h"
 #include <cassert>
 int main(int argc,char** argv){
   Pump p;
@@ -45,6 +46,8 @@ int main(int argc,char** argv){
   }
   if(argc>1){
     FILE* frames=fopen(argv[1],"rb");
+    FILE* replies=argc>2?fopen(argv[2],"wb"):nullptr;
+    assert(argc<=2 || replies);
     assert(frames);
     Command received{};
     int count=0;
@@ -54,9 +57,16 @@ int main(int argc,char** argv){
       assert(!memcmp(&received,&current,sizeof current));
       assert(!strcmp(ACTIVE_PROFILE.name,received.code));
       assert(ACTIVE_PROFILE.category==received.category);
+      if(replies){
+        for(int humidity:{-1,0,61,100}){
+          auto packet=encodeBleState(humidity,15,humidity<0?"ADC fuori range":"Monitoraggio",humidity>0);
+          assert(fwrite(packet.bytes,1,sizeof packet.bytes,replies)==21);
+        }
+      }
       count++;
     }
     fclose(frames);
+    if(replies)fclose(replies);
     assert(count==81 && ir.selectProfile(ficus));
   }
   WaterBudget b;
